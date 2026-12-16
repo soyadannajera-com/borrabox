@@ -1,12 +1,30 @@
 import { initializeApp } from 'firebase/app';
+import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyB130ee4qCiqfMutwdH8aLBoIG-ZYlJxFg',
+  authDomain: 'borrabox.firebaseapp.com',
+  projectId: 'borrabox',
+  storageBucket: 'borrabox.firebasestorage.app',
+  messagingSenderId: '852319016006',
+  appId: '1:852319016006:web:9178fbf38de2b8e4ab2647',
+  measurementId: 'G-SL13CLV32Y',
+};
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+if (typeof window !== 'undefined') {
+  isSupported()
+    .then((supported) => {
+      if (supported) getAnalytics(app);
+    })
+    .catch(() => {});
+}
 
 export enum OperationType {
   CREATE = 'create',
