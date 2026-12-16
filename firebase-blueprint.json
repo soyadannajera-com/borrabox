@@ -1,0 +1,294 @@
+{
+  "entities": {
+    "Story": {
+      "title": "Story",
+      "description": "A published micro-fiction story on Borrabox with strict format length constraints.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "description": "UID of the author who created the story.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorPenName": {
+          "type": "string",
+          "description": "Public literary pen name of the author (defaults to Anónimo).",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "description": "Optional story title.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "description": "Story prose constrained by format: chispa (<=280), microrrelato (<=1000), relato_breve (<=3500).",
+          "minLength": 1,
+          "maxLength": 3500
+        },
+        "format": {
+          "type": "string",
+          "description": "Classic Borrabox length format.",
+          "enum": ["chispa", "microrrelato", "relato_breve"]
+        },
+        "genre": {
+          "type": "string",
+          "description": "Literary genre classification.",
+          "enum": ["Ficción", "Terror", "Romance", "Ciencia Ficción", "Reflexión", "Poético"]
+        },
+        "promptId": {
+          "type": "string",
+          "description": "Daily prompt identifier if linked to La Caja del Día, otherwise empty string.",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "isDailyPrompt": {
+          "type": "boolean",
+          "description": "Whether this story responds to La Caja del Día."
+        },
+        "applauseCount": {
+          "type": "integer",
+          "description": "Total accumulated reader applause count."
+        },
+        "commentsCount": {
+          "type": "integer",
+          "description": "Total count of constructive comments on this story."
+        },
+        "lastCommentId": {
+          "type": "string",
+          "description": "ID of the most recently added or removed comment used for atomic rule verification.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public visibility marker used to enforce query boundaries.",
+          "enum": ["public"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial publication (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "authorId",
+        "authorPenName",
+        "title",
+        "body",
+        "format",
+        "genre",
+        "promptId",
+        "isDailyPrompt",
+        "applauseCount",
+        "commentsCount",
+        "lastCommentId",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "A brief constructive reader comment attached to a published story.",
+      "type": "object",
+      "properties": {
+        "storyId": {
+          "type": "string",
+          "description": "ID of the parent story document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID of the reader who wrote the comment.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorPenName": {
+          "type": "string",
+          "description": "Pen name displayed beside the comment.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "body": {
+          "type": "string",
+          "description": "Constructive reader feedback text.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public visibility marker for list query enforcement.",
+          "enum": ["public"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the comment was posted."
+        }
+      },
+      "required": ["storyId", "authorId", "authorPenName", "body", "visibility", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private pen-name profile for a Borrabox writer (contains no PII).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "penName": {
+          "type": "string",
+          "description": "Preferred pen name (defaults to Anónimo).",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "bio": {
+          "type": "string",
+          "description": "Optional brief writer bio.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "isLinkedGoogle": {
+          "type": "boolean",
+          "description": "Whether the account has been linked to a permanent Google profile."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest profile edit."
+        }
+      },
+      "required": ["userId", "penName", "bio", "isLinkedGoogle", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "A story saved to a reader's personal shelf (Mi Estantería).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the shelf owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storyId": {
+          "type": "string",
+          "description": "ID of the bookmarked story.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the story was bookmarked."
+        }
+      },
+      "required": ["userId", "storyId", "savedAt"]
+    },
+    "Applause": {
+      "title": "Applause",
+      "description": "Per-user applause counter for a specific story, updated atomically with story applauseCount.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the applauding reader.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storyId": {
+          "type": "string",
+          "description": "ID of the applauded story.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "count": {
+          "type": "integer",
+          "description": "Number of applauses given by this reader to this story (1 to 50)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest applause."
+        }
+      },
+      "required": ["userId", "storyId", "count", "updatedAt"]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "Single sentinel document ensuring initial Spanish sample stories are seeded at most once.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean",
+          "description": "Must be true once initial seed stories are written."
+        },
+        "seededBy": {
+          "type": "string",
+          "description": "UID that performed initial seeding.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of seeding."
+        }
+      },
+      "required": ["seeded", "seededBy", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Public collection of Borrabox micro-fiction stories."
+    },
+    "/stories/{storyId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Public constructive reader comments attached to a story."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-private pen-name profile documents without PII."
+    },
+    "/users/{userId}/bookmarks/{storyId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User's private reading shelf (Mi Estantería)."
+    },
+    "/users/{userId}/applauses/{storyId}": {
+      "schema": { "$ref": "#/entities/Applause" },
+      "description": "User's private applause ledger synchronized atomically with stories/{storyId}.applauseCount."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "One-time initialization sentinel document (docId == 'seed')."
+    }
+  }
+}

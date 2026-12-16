@@ -1,0 +1,6 @@
+{
+  "name": "Storybox",
+  "description": "Plataforma literaria minimalista de microrrelatos, chispas y relatos breves con modo papel y modo lectura nocturna.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

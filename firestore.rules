@@ -1,0 +1,326 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validation Blueprints (Synchronicity with firebase-blueprint.json) ---
+    function isValidStoryShape(data) {
+      return data.keys().hasAll([
+        'authorId',
+        'authorPenName',
+        'title',
+        'body',
+        'format',
+        'genre',
+        'promptId',
+        'isDailyPrompt',
+        'applauseCount',
+        'commentsCount',
+        'lastCommentId',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'authorId',
+        'authorPenName',
+        'title',
+        'body',
+        'format',
+        'genre',
+        'promptId',
+        'isDailyPrompt',
+        'applauseCount',
+        'commentsCount',
+        'lastCommentId',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.authorId) &&
+      data.authorPenName is string && data.authorPenName.size() >= 1 && data.authorPenName.size() <= 60 &&
+      data.title is string && data.title.size() <= 120 &&
+      data.format is string && data.format in ['chispa', 'microrrelato', 'relato_breve'] &&
+      data.body is string && data.body.size() >= 1 && (
+        (data.format == 'chispa' && data.body.size() <= 280) ||
+        (data.format == 'microrrelato' && data.body.size() <= 1000) ||
+        (data.format == 'relato_breve' && data.body.size() <= 3500)
+      ) &&
+      data.genre is string && data.genre in ['Ficción', 'Terror', 'Romance', 'Ciencia Ficción', 'Reflexión', 'Poético'] &&
+      data.promptId is string && data.promptId.size() <= 64 &&
+      data.isDailyPrompt is bool &&
+      data.applauseCount is int && data.applauseCount >= 0 &&
+      data.commentsCount is int && data.commentsCount >= 0 &&
+      data.lastCommentId is string && data.lastCommentId.size() <= 128 &&
+      data.visibility is string && data.visibility == 'public' &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data, storyId) {
+      return data.keys().hasAll([
+        'storyId',
+        'authorId',
+        'authorPenName',
+        'body',
+        'visibility',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'storyId',
+        'authorId',
+        'authorPenName',
+        'body',
+        'visibility',
+        'createdAt'
+      ]) &&
+      data.storyId is string && data.storyId == storyId && isValidId(data.storyId) &&
+      isValidId(data.authorId) &&
+      data.authorPenName is string && data.authorPenName.size() >= 1 && data.authorPenName.size() <= 60 &&
+      data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+      data.visibility is string && data.visibility == 'public' &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'userId',
+        'penName',
+        'bio',
+        'isLinkedGoogle',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'penName',
+        'bio',
+        'isLinkedGoogle',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == userId && isValidId(data.userId) &&
+      data.penName is string && data.penName.size() >= 1 && data.penName.size() <= 60 &&
+      data.bio is string && data.bio.size() <= 200 &&
+      data.isLinkedGoogle is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data, userId, storyId) {
+      return data.keys().hasAll(['userId', 'storyId', 'savedAt']) &&
+      data.keys().hasOnly(['userId', 'storyId', 'savedAt']) &&
+      data.userId is string && data.userId == userId && isValidId(data.userId) &&
+      data.storyId is string && data.storyId == storyId && isValidId(data.storyId) &&
+      data.savedAt is timestamp;
+    }
+
+    function isValidApplause(data, userId, storyId) {
+      return data.keys().hasAll(['userId', 'storyId', 'count', 'updatedAt']) &&
+      data.keys().hasOnly(['userId', 'storyId', 'count', 'updatedAt']) &&
+      data.userId is string && data.userId == userId && isValidId(data.userId) &&
+      data.storyId is string && data.storyId == storyId && isValidId(data.storyId) &&
+      data.count is int && data.count >= 1 && data.count <= 50 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSeedMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededBy', 'seededAt']) &&
+      data.keys().hasOnly(['seeded', 'seededBy', 'seededAt']) &&
+      data.seeded is bool && data.seeded == true &&
+      data.seededBy is string && data.seededBy == request.auth.uid && isValidId(data.seededBy) &&
+      data.seededAt is timestamp && data.seededAt == request.time;
+    }
+
+    // --- Collection: stories ---
+    match /stories/{storyId} {
+      // Public literary stories readable by visitors and signed-in readers
+      allow get: if isValidId(storyId) && existing().visibility == 'public';
+      allow list: if resource.data.visibility == 'public';
+
+      allow create: if isSignedIn() &&
+        isValidId(storyId) &&
+        isValidStoryShape(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().applauseCount == 0 &&
+        incoming().commentsCount == 0 &&
+        incoming().lastCommentId == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(storyId) &&
+        isValidStoryShape(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().visibility == existing().visibility &&
+        incoming().updatedAt == request.time && (
+          // Action 1 (Tier 1 - Author Edit)
+          (
+            existing().authorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'format', 'genre', 'authorPenName', 'updatedAt'])
+          ) ||
+          // Action 2 (Tier 2 - Reader Applause, atomically verified via timestamped user applause ledger)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['applauseCount', 'updatedAt']) &&
+            incoming().applauseCount == existing().applauseCount + 1 &&
+            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/applauses/$(storyId)) &&
+            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/applauses/$(storyId)).data.updatedAt == request.time
+          ) ||
+          // Action 3 (Tier 2 - Atomic Comment Counter Increment verified via newly created comment)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'lastCommentId', 'updatedAt']) &&
+            incoming().commentsCount == existing().commentsCount + 1 &&
+            isValidId(incoming().lastCommentId) &&
+            !exists(/databases/$(database)/documents/stories/$(storyId)/comments/$(incoming().lastCommentId)) &&
+            existsAfter(/databases/$(database)/documents/stories/$(storyId)/comments/$(incoming().lastCommentId))
+          ) ||
+          // Action 4 (Tier 2 - Atomic Comment Counter Decrement verified via deleted own comment)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'lastCommentId', 'updatedAt']) &&
+            incoming().commentsCount == existing().commentsCount - 1 &&
+            incoming().commentsCount >= 0 &&
+            isValidId(incoming().lastCommentId) &&
+            exists(/databases/$(database)/documents/stories/$(storyId)/comments/$(incoming().lastCommentId)) &&
+            get(/databases/$(database)/documents/stories/$(storyId)/comments/$(incoming().lastCommentId)).data.authorId == request.auth.uid &&
+            !existsAfter(/databases/$(database)/documents/stories/$(storyId)/comments/$(incoming().lastCommentId))
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(storyId) &&
+        existing().authorId == request.auth.uid;
+
+      // --- Subcollection: comments ---
+      match /comments/{commentId} {
+        allow get: if isValidId(storyId) && isValidId(commentId) && existing().visibility == 'public';
+        allow list: if isValidId(storyId) && resource.data.visibility == 'public';
+
+        allow create: if isSignedIn() &&
+          isValidId(storyId) &&
+          isValidId(commentId) &&
+          isValidComment(incoming(), storyId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/stories/$(storyId)) &&
+          get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public' &&
+          getAfter(/databases/$(database)/documents/stories/$(storyId)).data.commentsCount == get(/databases/$(database)/documents/stories/$(storyId)).data.commentsCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+          isValidId(storyId) &&
+          isValidId(commentId) &&
+          existing().authorId == request.auth.uid;
+      }
+    }
+
+    // --- Collection: users (Owner-Private Pen Name & Shelf, No PII) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['penName', 'bio', 'isLinkedGoogle', 'updatedAt']);
+
+      allow delete: if false;
+
+      // --- Subcollection: bookmarks (Mi Estantería) ---
+      match /bookmarks/{storyId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(storyId) && userId == request.auth.uid;
+        allow list: if isSignedIn() && isValidId(userId) && userId == request.auth.uid && resource.data.userId == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(storyId) &&
+          userId == request.auth.uid &&
+          isValidBookmark(incoming(), userId, storyId) &&
+          incoming().savedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          exists(/databases/$(database)/documents/stories/$(storyId));
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(storyId) && userId == request.auth.uid;
+      }
+
+      // --- Subcollection: applauses (Per-Reader Applause Ledger) ---
+      match /applauses/{storyId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(storyId) && userId == request.auth.uid;
+        allow list: if isSignedIn() && isValidId(userId) && userId == request.auth.uid && resource.data.userId == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(storyId) &&
+          userId == request.auth.uid &&
+          isValidApplause(incoming(), userId, storyId) &&
+          incoming().count == 1 &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          exists(/databases/$(database)/documents/stories/$(storyId)) &&
+          getAfter(/databases/$(database)/documents/stories/$(storyId)).data.applauseCount == get(/databases/$(database)/documents/stories/$(storyId)).data.applauseCount + 1;
+
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(storyId) &&
+          userId == request.auth.uid &&
+          isValidApplause(incoming(), userId, storyId) &&
+          incoming().userId == existing().userId &&
+          incoming().storyId == existing().storyId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']) &&
+          incoming().count == existing().count + 1 &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          getAfter(/databases/$(database)/documents/stories/$(storyId)).data.applauseCount == get(/databases/$(database)/documents/stories/$(storyId)).data.applauseCount + 1;
+
+        allow delete: if false;
+      }
+    }
+
+    // --- Collection: meta (One-time seed sentinel) ---
+    match /meta/{docId} {
+      allow get: if isSignedIn() && docId == 'seed';
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        docId == 'seed' &&
+        isValidSeedMeta(incoming()) &&
+        !exists(/databases/$(database)/documents/meta/seed);
+      allow update, delete: if false;
+    }
+  }
+}
